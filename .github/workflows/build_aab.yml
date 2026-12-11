@@ -1,11 +1,11 @@
-name: Build Release AAB (Google Play)
+name: Build Release AAB & APK (Google Play)
 
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build Android App Bundle
+    name: Build Android App Bundle & APK
     runs-on: ubuntu-latest
 
     steps:
@@ -54,12 +54,22 @@ jobs:
       - name: Pobierz zależności Fluttera
         run: flutter pub get
 
-      - name: Zbuduj paczkę .aab (release)
+      - name: Zbuduj paczkę .aab (release do Google Play)
         run: flutter build appbundle --release
+
+      - name: Zbuduj plik .apk (do testów na telefonie)
+        run: flutter build apk --release
 
       - name: Wyślij gotowy plik .aab jako artefakt
         uses: actions/upload-artifact@v4
         with:
           name: wydatki-release-aab
           path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      - name: Wyślij gotowy plik .apk jako artefakt
+        uses: actions/upload-artifact@v4
+        with:
+          name: wydatki-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
