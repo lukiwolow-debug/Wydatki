@@ -12,6 +12,19 @@ jobs:
       - name: Pobierz kod repozytorium
         uses: actions/checkout@v4
 
+      - name: Znajdź folder projektu Flutter
+        id: find_dir
+        run: |
+          PUBSPEC=$(find . -maxdepth 4 -name "pubspec.yaml" | head -n 1)
+          if [ -z "$PUBSPEC" ]; then
+            echo "BŁĄD: Nie znaleziono pliku pubspec.yaml w repozytorium!"
+            ls -la
+            exit 1
+          fi
+          DIR=$(dirname "$PUBSPEC" | sed 's|^\./||')
+          echo "Znaleziono projekt w folderze: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - name: Skonfiguruj Java 17
         uses: actions/setup-java@v4
         with:
@@ -24,7 +37,8 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Sprawdź wymagane sekrety podpisywania
+      - name: Sprawdź wymagane sekrety i pliki
+        working-directory: ${{ steps.find_dir.outputs.dir }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -36,11 +50,13 @@ jobs:
             exit 1
           fi
           if [ ! -f "android/app/google-services.json" ]; then
-            echo "BŁĄD: Brak pliku android/app/google-services.json w repozytorium."
+            echo "BŁĄD: Brak pliku $PWD/android/app/google-services.json"
+            ls -la android/app || ls -la
             exit 1
           fi
 
       - name: Odtwórz klucz podpisywania i key.properties
+        working-directory: ${{ steps.find_dir.outputs.dir }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -52,24 +68,27 @@ jobs:
             "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
 
       - name: Pobierz zależności Fluttera
+        working-directory: ${{ steps.find_dir.outputs.dir }}
         run: flutter pub get
 
       - name: Zbuduj paczkę .aab (release do Google Play)
+        working-directory: ${{ steps.find_dir.outputs.dir }}
         run: flutter build appbundle --release
 
       - name: Zbuduj plik .apk (do testów na telefonie)
+        working-directory: ${{ steps.find_dir.outputs.dir }}
         run: flutter build apk --release
 
       - name: Wyślij gotowy plik .aab jako artefakt
         uses: actions/upload-artifact@v4
         with:
           name: wydatki-release-aab
-          path: build/app/outputs/bundle/release/app-release.aab
+          path: ${{ steps.find_dir.outputs.dir }}/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
 
       - name: Wyślij gotowy plik .apk jako artefakt
         uses: actions/upload-artifact@v4
         with:
           name: wydatki-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: ${{ steps.find_dir.outputs.dir }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
